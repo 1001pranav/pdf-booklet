@@ -5,6 +5,30 @@ const A4_W = 841.89; // landscape A4, points
 const A4_H = 595.28;
 
 /**
+ * 8-page A4 test document: huge page numbers and a "TOP" marker on each page,
+ * so a 2-sheet test print shows at a glance whether order and orientation are right.
+ */
+export async function makeTestPdf(PDFLib) {
+  const { PDFDocument, StandardFonts, rgb } = PDFLib;
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.HelveticaBold);
+  const W = 595.28, H = 841.89;
+  for (let i = 1; i <= 8; i++) {
+    const p = doc.addPage([W, H]);
+    p.drawRectangle({ x: 20, y: 20, width: W - 40, height: H - 40, borderWidth: 4, borderColor: rgb(0, 0, 0) });
+    const num = String(i), size = 380;
+    p.drawText(num, { x: (W - font.widthOfTextAtSize(num, size)) / 2, y: H / 2 - size / 3, size, font });
+    // "TOP" with a triangle pointing to the top edge
+    p.drawSvgPath(`M ${W / 2 - 40} 0 L ${W / 2 + 40} 0 L ${W / 2} -60 Z`, { x: 0, y: H - 110, color: rgb(0.85, 0.1, 0.1) });
+    const top = "TOP";
+    p.drawText(top, { x: (W - font.widthOfTextAtSize(top, 40)) / 2, y: H - 160, size: 40, font, color: rgb(0.85, 0.1, 0.1) });
+    const note = `Test page ${i} of 8`;
+    p.drawText(note, { x: (W - font.widthOfTextAtSize(note, 24)) / 2, y: 60, size: 24, font });
+  }
+  return doc.save();
+}
+
+/**
  * @param PDFLib     the pdf-lib module ({ PDFDocument, degrees })
  * @param srcBytes   input PDF bytes
  * @param opts.signatureSheets  sheets per signature (0 = single signature)

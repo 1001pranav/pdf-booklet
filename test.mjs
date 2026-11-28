@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import * as PDFLib from "pdf-lib";
 import { impose } from "./imposition.js";
-import { makeBooklet } from "./booklet.js";
+import { makeBooklet, makeTestPdf } from "./booklet.js";
 
 // 8 pages: classic layout
 assert.deepEqual(impose(8), [[8, 1], [2, 7], [6, 3], [4, 5]]);
@@ -30,5 +30,11 @@ assert.equal(out.getPageCount(), 6); // 12 slots -> 3 sheets -> 6 sides
 const split = await makeBooklet(PDFLib, bytes, { mode: "split", reverseBacks: true });
 assert.equal(split.length, 2);
 for (const f of split) assert.equal((await PDFLib.PDFDocument.load(f.bytes)).getPageCount(), 3);
+
+// test print: 8 pages -> 2 sheets -> 4 sides
+const testDoc = await makeTestPdf(PDFLib);
+assert.equal((await PDFLib.PDFDocument.load(testDoc)).getPageCount(), 8);
+const testOut = await makeBooklet(PDFLib, testDoc, {});
+assert.equal((await PDFLib.PDFDocument.load(testOut[0].bytes)).getPageCount(), 4);
 
 console.log("all tests passed");

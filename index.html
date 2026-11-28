@@ -54,6 +54,9 @@
     <label for="margin">Margin around each page (mm)</label>
     <input type="number" id="margin" value="0" min="0" max="30" step="1">
 
+    <label class="check"><input type="checkbox" id="testPrint">
+      <span>Test print only <span class="hint">— ignores your PDF and makes 2 sheets with big numbered pages (1–8), using the settings above. Print it first to check your printer settings. See "How to check the test print" below.</span></span></label>
+
     <button id="go" disabled>Make booklet</button>
     <div id="status"></div>
     <div id="links"></div>
@@ -62,6 +65,18 @@
   <div class="card" id="previewCard" hidden>
     <strong>Page layout</strong>
     <table id="preview"></table>
+  </div>
+
+  <div class="card">
+    <strong>How to check the test print</strong>
+    <ol>
+      <li><b>Sheet 1, front:</b> 8 on the left, 1 on the right. <b>Back:</b> 2 on the left, 7 on the right.</li>
+      <li><b>Sheet 2, front:</b> 6 | 3. <b>Back:</b> 4 | 5.</li>
+      <li>Every red <b>TOP</b> marker on a side points to the same long edge of the paper, on both sides of the sheet.</li>
+      <li>Put sheet 2 inside sheet 1 and fold. Reading it like a book, you should see 1, 2, 3 … 8 in order and upright.</li>
+      <li>The black border around each page is fully visible. If it's cut off at the top or bottom, increase the margin (5 mm for Canon auto 2-sided).</li>
+    </ol>
+    <p class="hint">Back pages upside down → tick "Rotate back sides 180°" (or switch the printer to flip on short edge). Pages in the wrong order → make sure the printer's own "Booklet" layout is off. Every side correct → untick "Test print only" and make the real booklet.</p>
   </div>
 
   <div class="card">
@@ -78,7 +93,7 @@
 
 <script type="module">
   import * as PDFLib from "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm";
-  import { makeBooklet } from "./booklet.js";
+  import { makeBooklet, makeTestPdf } from "./booklet.js";
   import { impose } from "./imposition.js";
 
   const $ = (id) => document.getElementById(id);
@@ -102,6 +117,10 @@
     }
   };
   $("sig").oninput = renderPreview;
+  $("testPrint").onchange = () => {
+    $("go").disabled = !$("testPrint").checked && !bytes;
+    $("go").textContent = $("testPrint").checked ? "Make test print" : "Make booklet";
+  };
 
   function renderPreview() {
     if (!pageCount) return;
@@ -121,13 +140,16 @@
     urls.forEach(URL.revokeObjectURL); urls = [];
     $("links").innerHTML = "";
     try {
-      const files = await makeBooklet(PDFLib, bytes, {
+      const test = $("testPrint").checked;
+      const input = test ? await makeTestPdf(PDFLib) : bytes;
+      const files = await makeBooklet(PDFLib, input, {
         mode: $("mode").value,
         rotateBack: $("rotateBack").checked,
         reverseBacks: $("reverseBacks").checked,
-        signatureSheets: Math.max(0, Math.floor(+$("sig").value || 0)),
+        signatureSheets: test ? 0 : Math.max(0, Math.floor(+$("sig").value || 0)),
         margin: (+$("margin").value || 0) * 2.83465,
       });
+      if (test) files.forEach((f) => (f.name = f.name.replace("booklet", "booklet-TEST")));
       for (const f of files) {
         const url = URL.createObjectURL(new Blob([f.bytes], { type: "application/pdf" }));
         urls.push(url);
