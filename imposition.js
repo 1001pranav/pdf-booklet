@@ -9,17 +9,6 @@
 // signatureSheets: number of A4 sheets folded together per booklet section.
 //   0 = everything in one signature (fine up to ~10-12 sheets / 40-48 pages).
 //   For thicker books, print several signatures, fold each, stack and bind.
-// Reading spreads: how an open book looks. Page 1 sits alone on the right,
-// then 2|3, 4|5, ... One spread per output page. Not for folding.
-//   spreads(5) -> [[null, 1], [2, 3], [4, 5]]
-export function spreads(pageCount) {
-  const out = [];
-  for (let left = 0; left <= pageCount; left += 2) {
-    out.push([left >= 1 ? left : null, left + 1 <= pageCount ? left + 1 : null]);
-  }
-  return out;
-}
-
 export function impose(pageCount, signatureSheets = 0) {
   if (pageCount < 1) return [];
   const padded = Math.ceil(pageCount / 4) * 4;
@@ -37,4 +26,15 @@ export function impose(pageCount, signatureSheets = 0) {
     }
   }
   return sides;
+}
+
+// Two pages per sheet in plain order: 1|2, 3|4, 5|6, ...
+// One pair per output page, print one-sided. Not for folding.
+//   spreads(5) -> [[1, 2], [3, 4], [5, null]]
+export function spreads(pageCount) {
+  const out = [];
+  for (let left = 1; left <= pageCount; left += 2) {
+    out.push([left, left + 1 <= pageCount ? left + 1 : null]);
+  }
+  return out;
 }

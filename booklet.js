@@ -36,7 +36,7 @@ export async function makeTestPdf(PDFLib) {
  * @param opts.mode             "duplex" | "split" (split = fronts PDF + backs PDF for manual duplex)
  * @param opts.reverseBacks     in split mode, output backs in reverse order
  * @param opts.margin           inner margin per half-page, points
- * @param opts.layout           "booklet" (fold in half) | "spreads" (blank,1 · 2,3 · 4,5 …, one-sided, not for folding)
+ * @param opts.layout           "booklet" (fold in half) | "spreads" (1|2 · 3|4 · 5|6 …, one-sided, not for folding)
  * @returns {Promise<{name:string, bytes:Uint8Array}[]>}
  */
 export async function makeBooklet(PDFLib, srcBytes, opts = {}) {

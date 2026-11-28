@@ -39,7 +39,7 @@
     <label for="layout">Layout</label>
     <select id="layout">
       <option value="booklet">Booklet — print double-sided, fold in half (8|1, 2|7 …)</option>
-      <option value="spreads">Reading spreads — blank|1, 2|3, 4|5 … (view or print one-sided; does NOT fold into a book)</option>
+      <option value="spreads">2 pages per sheet in order — 1|2, 3|4, 5|6 … (print one-sided; does NOT fold into a book)</option>
     </select>
 
     <div id="bookletOpts">
@@ -58,7 +58,7 @@
     <label for="sig">Sheets per signature <span class="hint">(0 = one booklet; use 4–5 for thick books, then stack the folded bundles)</span></label>
     <input type="number" id="sig" value="0" min="0" step="1">
     </div>
-    <p class="hint" id="spreadsNote" hidden>Each A4 landscape sheet shows two facing pages, the way the open book reads. Print <b>one-sided</b>. If you print this double-sided and fold it, the pages will be out of order — use the Booklet layout for that.</p>
+    <p class="hint" id="spreadsNote" hidden>Each A4 landscape sheet shows two pages side by side, in order: 1|2, 3|4, 5|6 …. Print <b>one-sided</b>. If you print this double-sided and fold it, the pages will be out of order — use the Booklet layout for that.</p>
 
     <label for="margin">Margin around each page (mm) <span class="hint">— 5 mm suits most printers (Canon needs it for auto 2-sided); 0 only if your printer prints edge to edge</span></label>
     <input type="number" id="margin" value="5" min="0" max="30" step="1">
@@ -127,7 +127,7 @@
   const isSpreads = () => $("layout").value === "spreads";
   const updateButton = () => {
     $("go").disabled = !$("testPrint").checked && !bytes;
-    $("go").textContent = ($("testPrint").checked ? "Make test print" : isSpreads() ? "Make spreads" : "Make booklet");
+    $("go").textContent = ($("testPrint").checked ? "Make test print" : isSpreads() ? "Make 2-per-sheet PDF" : "Make booklet");
   };
   $("testPrint").onchange = updateButton;
   $("layout").onchange = () => {
