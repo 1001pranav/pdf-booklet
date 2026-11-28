@@ -38,3 +38,20 @@ export function spreads(pageCount) {
   }
   return out;
 }
+
+// Labels for every side produced by impose(pageCount, signatureSheets), in the
+// same order: which signature, which sheet inside it, FRONT or BACK.
+export function sideInfo(pageCount, signatureSheets = 0) {
+  if (pageCount < 1) return [];
+  const padded = Math.ceil(pageCount / 4) * 4;
+  const sigPages = signatureSheets > 0 ? signatureSheets * 4 : padded;
+  const sigTotal = Math.ceil(padded / sigPages);
+  const info = [];
+  for (let start = 0, sig = 1; start < padded; start += sigPages, sig++) {
+    const sheetTotal = Math.min(sigPages, padded - start) / 4;
+    for (let sheet = 1; sheet <= sheetTotal; sheet++) {
+      for (const face of ["FRONT", "BACK"]) info.push({ sig, sigTotal, sheet, sheetTotal, face });
+    }
+  }
+  return info;
+}

@@ -34,9 +34,29 @@ Choose **Layout → Reading spreads** to get the pages the way an open book read
 
 It does **not** fold into a book. If you print it double-sided and fold, the pages are out of order. Use the Booklet layout for that.
 
-## Coptic-stitch template (Python)
+## Coptic stitch layout
 
-[`coptic/`](coptic/) has a ReportLab script that makes a template for a Coptic-stitched book. Each signature is imposed separately, and each side has fold marks and signature, sheet and front/back labels. See [coptic/README.md](coptic/README.md).
+Choose **Layout → Coptic stitch**. Each signature is imposed on its own, then folded, nested and sewn. It is not saddle-stitch. The default is 2 sheets per signature (8 pages), so 24 pages give 3 signatures, 6 sheets and 12 sides:
+
+| Signature | Sheet | Front (left \| right) | Back (left \| right) |
+|---|---|---|---|
+| 1 | 1 | 8 \| 1 | 2 \| 7 |
+| 1 | 2 | 6 \| 3 | 4 \| 5 |
+| 2 | 1 | 16 \| 9 | 10 \| 15 |
+| 2 | 2 | 14 \| 11 | 12 \| 13 |
+| 3 | 1 | 24 \| 17 | 18 \| 23 |
+| 3 | 2 | 22 \| 19 | 20 \| 21 |
+
+Options:
+
+- **Sheets per signature**: at least 1, default 2.
+- **Centre-fold guides**: short ticks at the top and bottom of the fold, with a faint dotted line between them.
+- **Signature / sheet / front-back labels**: printed in a strip at the top of each side. This makes your pages about 6 mm shorter. Tick it for a trial copy and untick it for the final print.
+- **Test print only** makes one signature's worth of numbered pages, using the same settings.
+
+Print A4 landscape, 100%, double-sided, **flip on short edge**, with the printer's own booklet layout off. Fold each sheet, nest the sheets of each signature, stack the signatures in order, then sew.
+
+[`coptic/`](coptic/) also has a Python (ReportLab) script that makes a numbered template PDF, without needing a browser. See [coptic/README.md](coptic/README.md).
 
 ## Test
 

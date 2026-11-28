@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import * as PDFLib from "pdf-lib";
-import { impose, spreads } from "./imposition.js";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { impose, spreads, sideInfo } from "./imposition.js";
 import { makeBooklet, makeTestPdf } from "./booklet.js";
 
 // 8 pages: classic layout
@@ -49,5 +53,56 @@ const sp = await makeBooklet(PDFLib, bytes, { layout: "spreads", mode: "split", 
 assert.equal(sp.length, 1); // always one file, split/rotate ignored
 assert.equal(sp[0].name, "spreads.pdf");
 assert.equal((await PDFLib.PDFDocument.load(sp[0].bytes)).getPageCount(), 6); // 10 pages -> blank|1 … 10|blank
+
+// Coptic stitch: 24 pages, 2 sheets per signature -> exact sequence from the spec
+const SPEC = [
+  [[8, 1], [2, 7]], [[6, 3], [4, 5]],          // signature 1, sheets 1-2 (front, back)
+  [[16, 9], [10, 15]], [[14, 11], [12, 13]],   // signature 2
+  [[24, 17], [18, 23]], [[22, 19], [20, 21]],  // signature 3
+];
+assert.deepEqual(impose(24, 2), SPEC.flat());
+const info = sideInfo(24, 2);
+assert.equal(info.length, 12);
+assert.deepEqual(info[0], { sig: 1, sigTotal: 3, sheet: 1, sheetTotal: 2, face: "FRONT" });
+assert.deepEqual(info[11], { sig: 3, sigTotal: 3, sheet: 2, sheetTotal: 2, face: "BACK" });
+for (const [n, sps] of [[24, 2], [30, 2], [13, 1], [100, 3]]) {
+  assert.equal(sideInfo(n, sps).length, impose(n, sps).length, `sideInfo length n=${n}`);
+}
+// last signature can be smaller: 12 pages, 2 sheets/sig -> sigs of 2 sheets and 1 sheet
+assert.deepEqual(sideInfo(12, 2).map((x) => [x.sig, x.sheet, x.sheetTotal]),
+  [[1, 1, 2], [1, 1, 2], [1, 2, 2], [1, 2, 2], [2, 1, 1], [2, 1, 1]]);
+
+// read the generated PDF back: right labels, right number in the right half of every side
+const pdftotext = (pdf, page, x, w) => execFileSync("pdftotext",
+  ["-f", String(page), "-l", String(page), "-x", String(x), "-y", "0", "-W", String(w), "-H", "595", pdf, "-"],
+  { encoding: "utf8" }).split("\n").map((l) => l.trim());
+const dir = mkdtempSync(join(tmpdir(), "coptic-"));
+for (const rotateBack of [false, true]) {
+  const test24 = await makeTestPdf(PDFLib, 24);
+  const [cop] = await makeBooklet(PDFLib, test24, { layout: "coptic", signatureSheets: 2, guides: true, labels: true, margin: 14, rotateBack });
+  assert.equal(cop.name, "coptic.pdf");
+  assert.equal((await PDFLib.PDFDocument.load(cop.bytes)).getPageCount(), 12);
+  const file = join(dir, `c-${rotateBack}.pdf`);
+  writeFileSync(file, cop.bytes);
+  SPEC.flat().forEach(([left, right], i) => {
+    const side = i + 1, back = i % 2 === 1;
+    const all = pdftotext(file, side, 0, 842);
+    const f = info[i];
+    // rotated back sides are upside down in the file, so pdftotext sees the text reversed: only check upright sides' labels
+    if (!(rotateBack && back)) {
+      assert.ok(all.some((l) => l.startsWith(`SIGNATURE ${f.sig} of 3 · SHEET ${f.sheet} of 2 · ${f.face}`)), `label side ${side}`);
+      const L = pdftotext(file, side, 0, 420), R = pdftotext(file, side, 422, 420);
+      assert.ok(L.includes(String(left)), `side ${side} left ${left}`);
+      assert.ok(R.includes(String(right)), `side ${side} right ${right}`);
+    }
+  });
+}
+// split mode names and counts
+const copSplit = await makeBooklet(PDFLib, await makeTestPdf(PDFLib, 24), { layout: "coptic", signatureSheets: 2, mode: "split" });
+assert.deepEqual(copSplit.map((f) => f.name), ["coptic-1-fronts.pdf", "coptic-2-backs.pdf"]);
+for (const f of copSplit) assert.equal((await PDFLib.PDFDocument.load(f.bytes)).getPageCount(), 6);
+// Coptic never allows one big signature: 0 sheets falls back to 1
+const one = await makeBooklet(PDFLib, await makeTestPdf(PDFLib, 8), { layout: "coptic", signatureSheets: 0 });
+assert.equal((await PDFLib.PDFDocument.load(one[0].bytes)).getPageCount(), 4);
 
 console.log("all tests passed");

@@ -39,6 +39,7 @@
     <label for="layout">Layout</label>
     <select id="layout">
       <option value="booklet">Booklet — print double-sided, fold in half (8|1, 2|7 …)</option>
+      <option value="coptic">Coptic stitch — each signature (e.g. 8 pages) folded, nested and sewn separately</option>
       <option value="spreads">Reading spreads — blank|1, 2|3, 4|5 … (view or print one-sided; does NOT fold into a book)</option>
     </select>
 
@@ -55,8 +56,16 @@
     <label class="check" id="reverseWrap" hidden><input type="checkbox" id="reverseBacks">
       <span>Print backs in reverse order <span class="hint">— tick if your printer stacks output face-up (last page on top).</span></span></label>
 
-    <label for="sig">Sheets per signature <span class="hint">(0 = one booklet; use 4–5 for thick books, then stack the folded bundles)</span></label>
+    <label for="sig">Sheets per signature <span class="hint" id="sigHint">(0 = one booklet; use 4–5 for thick books, then stack the folded bundles)</span></label>
     <input type="number" id="sig" value="0" min="0" step="1">
+    </div>
+
+    <div id="copticOpts" hidden>
+      <p class="hint">Each signature is imposed on its own: fold each sheet, nest the sheets of one signature, stack the signatures in order, sew. With 2 sheets per signature a signature is 8 pages. Not saddle-stitch: no staples in the centre.</p>
+      <label class="check"><input type="checkbox" id="guides" checked>
+        <span>Centre-fold guides <span class="hint">— short ticks at the top and bottom of the fold, with a faint dotted line between them.</span></span></label>
+      <label class="check"><input type="checkbox" id="labels" checked>
+        <span>Signature / sheet / front-back labels <span class="hint">— printed in a strip at the top of each side, which makes your pages about 6 mm shorter. Untick for the final print, tick for a trial copy.</span></span></label>
     </div>
     <p class="hint" id="spreadsNote" hidden>Each A4 landscape sheet shows two facing pages, the way the open book reads. Print <b>one-sided</b>. If you print this double-sided and fold it, the pages will be out of order — use the Booklet layout for that.</p>
 
@@ -103,7 +112,7 @@
 <script type="module">
   import * as PDFLib from "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm";
   import { makeBooklet, makeTestPdf } from "./booklet.js";
-  import { impose, spreads } from "./imposition.js";
+  import { impose, spreads, sideInfo } from "./imposition.js";
 
   const $ = (id) => document.getElementById(id);
   let bytes = null, pageCount = 0, urls = [];
@@ -125,14 +134,30 @@
   };
   $("sig").oninput = renderPreview;
   const isSpreads = () => $("layout").value === "spreads";
+  const isCoptic = () => $("layout").value === "coptic";
+  // sheets per signature actually used: Coptic needs at least 1 (default 2 = 8 pages)
+  const sigSheets = () => {
+    const n = Math.max(0, Math.floor(+$("sig").value || 0));
+    return isCoptic() ? Math.max(1, n) : n;
+  };
   const updateButton = () => {
     $("go").disabled = !$("testPrint").checked && !bytes;
-    $("go").textContent = ($("testPrint").checked ? "Make test print" : isSpreads() ? "Make spreads" : "Make booklet");
+    $("go").textContent = $("testPrint").checked ? "Make test print"
+      : isSpreads() ? "Make spreads" : isCoptic() ? "Make Coptic signatures" : "Make booklet";
   };
   $("testPrint").onchange = updateButton;
   $("layout").onchange = () => {
     $("bookletOpts").hidden = isSpreads();
+    $("copticOpts").hidden = !isCoptic();
     $("spreadsNote").hidden = !isSpreads();
+    if (isCoptic()) {
+      $("sig").min = 1;
+      if (!(+$("sig").value >= 1)) $("sig").value = 2;
+      $("sigHint").textContent = "(2 sheets = 8 pages per signature)";
+    } else {
+      $("sig").min = 0;
+      $("sigHint").textContent = "(0 = one booklet; use 4–5 for thick books, then stack the folded bundles)";
+    }
     updateButton();
     renderPreview();
   };
@@ -147,12 +172,18 @@
       html = "<tr><th>Sheet</th><th>Left | Right</th></tr>" +
         s.map((x, i) => `<tr><td>${i + 1}</td><td>${b(x[0])} | ${b(x[1])}</td></tr>`).join("");
     } else {
-      const sides = impose(pageCount, +$("sig").value || 0);
+      const sides = impose(pageCount, sigSheets());
+      const info = sideInfo(pageCount, sigSheets());
+      const sigs = info.length ? info[0].sigTotal : 0;
       $("status").textContent = `${pageCount} pages → ${sides.length / 2} A4 sheets, double-sided` +
+        (isCoptic() ? `, ${sigs} signature${sigs === 1 ? "" : "s"}` : "") +
         (pageCount % 4 ? ` (${4 - pageCount % 4} blank page(s) added at the end)` : "");
-      html = "<tr><th>Sheet</th><th>Front (left | right)</th><th>Back (left | right)</th></tr>";
+      const sigCol = isCoptic();
+      html = `<tr>${sigCol ? "<th>Signature</th>" : ""}<th>Sheet</th><th>Front (left | right)</th><th>Back (left | right)</th></tr>`;
       for (let i = 0; i < sides.length; i += 2) {
-        html += `<tr><td>${i / 2 + 1}</td><td>${b(sides[i][0])} | ${b(sides[i][1])}</td><td>${b(sides[i + 1][0])} | ${b(sides[i + 1][1])}</td></tr>`;
+        const f = info[i];
+        html += `<tr>${sigCol ? `<td>${f.sig}</td>` : ""}<td>${sigCol ? f.sheet : i / 2 + 1}</td>` +
+          `<td>${b(sides[i][0])} | ${b(sides[i][1])}</td><td>${b(sides[i + 1][0])} | ${b(sides[i + 1][1])}</td></tr>`;
       }
     }
     $("preview").innerHTML = html;
@@ -166,16 +197,20 @@
     $("links").innerHTML = "";
     try {
       const test = $("testPrint").checked;
-      const input = test ? await makeTestPdf(PDFLib) : bytes;
+      // test print: one signature's worth of pages (8 for booklet / 2-sheet Coptic), so it follows the settings
+      const testPages = isCoptic() ? sigSheets() * 4 : 8;
+      const input = test ? await makeTestPdf(PDFLib, testPages) : bytes;
       const files = await makeBooklet(PDFLib, input, {
         mode: $("mode").value,
         rotateBack: $("rotateBack").checked,
         reverseBacks: $("reverseBacks").checked,
-        signatureSheets: test ? 0 : Math.max(0, Math.floor(+$("sig").value || 0)),
+        signatureSheets: isCoptic() ? sigSheets() : test ? 0 : sigSheets(),
         margin: (+$("margin").value || 0) * 2.83465,
         layout: $("layout").value,
+        guides: isCoptic() && $("guides").checked,
+        labels: isCoptic() && $("labels").checked,
       });
-      if (test) files.forEach((f) => (f.name = f.name.replace(/^(booklet|spreads)/, "$1-TEST")));
+      if (test) files.forEach((f) => (f.name = f.name.replace(/^(booklet|coptic|spreads)/, "$1-TEST")));
       for (const f of files) {
         const url = URL.createObjectURL(new Blob([f.bytes], { type: "application/pdf" }));
         urls.push(url);
