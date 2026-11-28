@@ -51,8 +51,8 @@
     <label for="sig">Sheets per signature <span class="hint">(0 = one booklet; use 4–5 for thick books, then stack the folded bundles)</span></label>
     <input type="number" id="sig" value="0" min="0" step="1">
 
-    <label for="margin">Margin around each page (mm)</label>
-    <input type="number" id="margin" value="0" min="0" max="30" step="1">
+    <label for="margin">Margin around each page (mm) <span class="hint">— 5 mm suits most printers (Canon needs it for auto 2-sided); 0 only if your printer prints edge to edge</span></label>
+    <input type="number" id="margin" value="5" min="0" max="30" step="1">
 
     <label class="check"><input type="checkbox" id="testPrint">
       <span>Test print only <span class="hint">— ignores your PDF and makes 2 sheets with big numbered pages (1–8), using the settings above. Print it first to check your printer settings. See "How to check the test print" below.</span></span></label>

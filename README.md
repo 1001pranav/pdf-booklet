@@ -15,6 +15,7 @@ Then open the URL, choose your PDF, and download the result. You can also enable
 
 - A4, **Landscape**, **Actual size (100%)**
 - Printer's own "Booklet" mode **OFF**. This app already reorders the pages, so using both scrambles them.
+- Margin: the app defaults to **5 mm** (needed by many printers, e.g. Canon, for auto 2-sided). Use 0 only for edge-to-edge printing.
 - Duplex: **flip on short edge**. If your printer only flips on the long edge, tick "Rotate back sides".
 - No duplex? Choose the manual mode, print the fronts PDF, re-insert the paper, then print the backs PDF.
 
