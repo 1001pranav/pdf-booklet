@@ -36,6 +36,13 @@
     <label for="file">1. Choose PDF</label>
     <input type="file" id="file" accept="application/pdf">
 
+    <label for="layout">Layout</label>
+    <select id="layout">
+      <option value="booklet">Booklet — print double-sided, fold in half (8|1, 2|7 …)</option>
+      <option value="spreads">Reading spreads — blank|1, 2|3, 4|5 … (view or print one-sided; does NOT fold into a book)</option>
+    </select>
+
+    <div id="bookletOpts">
     <label for="mode">2. How does your printer print both sides?</label>
     <select id="mode">
       <option value="duplex">Automatically (duplex printer) — one PDF</option>
@@ -50,6 +57,8 @@
 
     <label for="sig">Sheets per signature <span class="hint">(0 = one booklet; use 4–5 for thick books, then stack the folded bundles)</span></label>
     <input type="number" id="sig" value="0" min="0" step="1">
+    </div>
+    <p class="hint" id="spreadsNote" hidden>Each A4 landscape sheet shows two facing pages, the way the open book reads. Print <b>one-sided</b>. If you print this double-sided and fold it, the pages will be out of order — use the Booklet layout for that.</p>
 
     <label for="margin">Margin around each page (mm) <span class="hint">— 5 mm suits most printers (Canon needs it for auto 2-sided); 0 only if your printer prints edge to edge</span></label>
     <input type="number" id="margin" value="5" min="0" max="30" step="1">
@@ -94,7 +103,7 @@
 <script type="module">
   import * as PDFLib from "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm";
   import { makeBooklet, makeTestPdf } from "./booklet.js";
-  import { impose } from "./imposition.js";
+  import { impose, spreads } from "./imposition.js";
 
   const $ = (id) => document.getElementById(id);
   let bytes = null, pageCount = 0, urls = [];
@@ -108,8 +117,6 @@
     try {
       const doc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
       pageCount = doc.getPageCount();
-      $("status").textContent = `${pageCount} pages → ${Math.ceil(pageCount / 4)} A4 sheets` +
-        (pageCount % 4 ? ` (${4 - pageCount % 4} blank page(s) added at the end)` : "");
       $("go").disabled = false;
       renderPreview();
     } catch (err) {
@@ -117,18 +124,36 @@
     }
   };
   $("sig").oninput = renderPreview;
-  $("testPrint").onchange = () => {
+  const isSpreads = () => $("layout").value === "spreads";
+  const updateButton = () => {
     $("go").disabled = !$("testPrint").checked && !bytes;
-    $("go").textContent = $("testPrint").checked ? "Make test print" : "Make booklet";
+    $("go").textContent = ($("testPrint").checked ? "Make test print" : isSpreads() ? "Make spreads" : "Make booklet");
+  };
+  $("testPrint").onchange = updateButton;
+  $("layout").onchange = () => {
+    $("bookletOpts").hidden = isSpreads();
+    $("spreadsNote").hidden = !isSpreads();
+    updateButton();
+    renderPreview();
   };
 
   function renderPreview() {
     if (!pageCount) return;
-    const sides = impose(pageCount, +$("sig").value || 0);
-    let html = "<tr><th>Sheet</th><th>Front (left | right)</th><th>Back (left | right)</th></tr>";
     const b = (p) => p ?? "blank";
-    for (let i = 0; i < sides.length; i += 2) {
-      html += `<tr><td>${i / 2 + 1}</td><td>${b(sides[i][0])} | ${b(sides[i][1])}</td><td>${b(sides[i + 1][0])} | ${b(sides[i + 1][1])}</td></tr>`;
+    let html;
+    if (isSpreads()) {
+      const s = spreads(pageCount);
+      $("status").textContent = `${pageCount} pages → ${s.length} A4 sheets, one-sided`;
+      html = "<tr><th>Sheet</th><th>Left | Right</th></tr>" +
+        s.map((x, i) => `<tr><td>${i + 1}</td><td>${b(x[0])} | ${b(x[1])}</td></tr>`).join("");
+    } else {
+      const sides = impose(pageCount, +$("sig").value || 0);
+      $("status").textContent = `${pageCount} pages → ${sides.length / 2} A4 sheets, double-sided` +
+        (pageCount % 4 ? ` (${4 - pageCount % 4} blank page(s) added at the end)` : "");
+      html = "<tr><th>Sheet</th><th>Front (left | right)</th><th>Back (left | right)</th></tr>";
+      for (let i = 0; i < sides.length; i += 2) {
+        html += `<tr><td>${i / 2 + 1}</td><td>${b(sides[i][0])} | ${b(sides[i][1])}</td><td>${b(sides[i + 1][0])} | ${b(sides[i + 1][1])}</td></tr>`;
+      }
     }
     $("preview").innerHTML = html;
     $("previewCard").hidden = false;
@@ -148,8 +173,9 @@
         reverseBacks: $("reverseBacks").checked,
         signatureSheets: test ? 0 : Math.max(0, Math.floor(+$("sig").value || 0)),
         margin: (+$("margin").value || 0) * 2.83465,
+        layout: $("layout").value,
       });
-      if (test) files.forEach((f) => (f.name = f.name.replace("booklet", "booklet-TEST")));
+      if (test) files.forEach((f) => (f.name = f.name.replace(/^(booklet|spreads)/, "$1-TEST")));
       for (const f of files) {
         const url = URL.createObjectURL(new Blob([f.bytes], { type: "application/pdf" }));
         urls.push(url);

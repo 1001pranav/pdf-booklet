@@ -28,6 +28,12 @@ Then open the URL, choose your PDF, and download the result. You can also enable
 
 If the page count isn't a multiple of 4, blank pages are added at the end. For thick books, set "sheets per signature" (e.g. 4–5). Each bundle is folded on its own, then the bundles are stacked.
 
+## Reading spreads layout (optional)
+
+Choose **Layout → Reading spreads** to get the pages the way an open book reads: `blank|1`, `2|3`, `4|5` … one spread per A4 landscape sheet. Use it to view the book on screen, or print it **one-sided** as flat pages.
+
+It does **not** fold into a book. If you print it double-sided and fold, the pages are out of order. Use the Booklet layout for that.
+
 ## Test
 
 ```bash

@@ -1,5 +1,5 @@
 // Builds the booklet PDF. Works in the browser (pdf-lib from CDN) and in Node.
-import { impose } from "./imposition.js";
+import { impose, spreads } from "./imposition.js";
 
 const A4_W = 841.89; // landscape A4, points
 const A4_H = 595.28;
@@ -36,15 +36,17 @@ export async function makeTestPdf(PDFLib) {
  * @param opts.mode             "duplex" | "split" (split = fronts PDF + backs PDF for manual duplex)
  * @param opts.reverseBacks     in split mode, output backs in reverse order
  * @param opts.margin           inner margin per half-page, points
+ * @param opts.layout           "booklet" (fold in half) | "spreads" (blank,1 · 2,3 · 4,5 …, one-sided, not for folding)
  * @returns {Promise<{name:string, bytes:Uint8Array}[]>}
  */
 export async function makeBooklet(PDFLib, srcBytes, opts = {}) {
   const { PDFDocument, degrees } = PDFLib;
-  const { signatureSheets = 0, rotateBack = false, mode = "duplex", reverseBacks = false, margin = 0 } = opts;
+  const { signatureSheets = 0, rotateBack = false, mode = "duplex", reverseBacks = false, margin = 0, layout = "booklet" } = opts;
 
   const src = await PDFDocument.load(srcBytes, { ignoreEncryption: true });
   const pageCount = src.getPageCount();
-  const sides = impose(pageCount, signatureSheets);
+  const isSpreads = layout === "spreads";
+  const sides = isSpreads ? spreads(pageCount) : impose(pageCount, signatureSheets);
 
   const out = await PDFDocument.create();
   const embedded = await out.embedPages(src.getPages());
@@ -70,10 +72,13 @@ export async function makeBooklet(PDFLib, srcBytes, opts = {}) {
   };
 
   sides.forEach((side, i) => {
-    const isBack = i % 2 === 1;
+    const isBack = !isSpreads && i % 2 === 1;
     const page = out.addPage([A4_W, A4_H]);
     drawSide(page, side, isBack && rotateBack);
   });
+
+  // spreads have no fronts/backs: always one file, print one-sided
+  if (isSpreads) return [{ name: "spreads.pdf", bytes: await out.save() }];
 
   if (mode === "duplex") {
     return [{ name: "booklet.pdf", bytes: await out.save() }];

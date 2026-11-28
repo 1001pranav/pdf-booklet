@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import * as PDFLib from "pdf-lib";
-import { impose } from "./imposition.js";
+import { impose, spreads } from "./imposition.js";
 import { makeBooklet, makeTestPdf } from "./booklet.js";
 
 // 8 pages: classic layout
@@ -36,5 +36,18 @@ const testDoc = await makeTestPdf(PDFLib);
 assert.equal((await PDFLib.PDFDocument.load(testDoc)).getPageCount(), 8);
 const testOut = await makeBooklet(PDFLib, testDoc, {});
 assert.equal((await PDFLib.PDFDocument.load(testOut[0].bytes)).getPageCount(), 4);
+
+// reading spreads: blank|1, 2|3, 4|5 ...
+assert.deepEqual(spreads(1), [[null, 1]]);
+assert.deepEqual(spreads(4), [[null, 1], [2, 3], [4, null]]);
+assert.deepEqual(spreads(5), [[null, 1], [2, 3], [4, 5]]);
+for (const n of [1, 2, 7, 40, 101]) {
+  const seen = spreads(n).flat().filter(Boolean);
+  assert.deepEqual(seen, Array.from({ length: n }, (_, i) => i + 1), `spreads n=${n}`);
+}
+const sp = await makeBooklet(PDFLib, bytes, { layout: "spreads", mode: "split", rotateBack: true });
+assert.equal(sp.length, 1); // always one file, split/rotate ignored
+assert.equal(sp[0].name, "spreads.pdf");
+assert.equal((await PDFLib.PDFDocument.load(sp[0].bytes)).getPageCount(), 6); // 10 pages -> blank|1 … 10|blank
 
 console.log("all tests passed");
