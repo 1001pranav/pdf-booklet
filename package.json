@@ -1,0 +1,17 @@
+{
+  "name": "pdf-booklet",
+  "version": "1.0.0",
+  "description": "Reorder a PDF into an A4 booklet (4 pages per sheet, saddle-stitch)",
+  "main": "index.js",
+  "scripts": {
+    "test": "node test.mjs",
+    "start": "npx serve ."
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "pdf-lib": "^1.17.1"
+  },
+  "type": "module"
+}

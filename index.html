@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF Booklet Maker</title>
+<style>
+  :root { --bg:#f6f6f4; --fg:#1d1d1b; --muted:#666; --card:#fff; --line:#ddd; --accent:#2a5bd7; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161616; --fg:#eee; --muted:#aaa; --card:#222; --line:#333; --accent:#7aa2ff; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:760px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { margin:0 0 4px; font-size:1.6rem; }
+  p.sub { margin:0 0 24px; color:var(--muted); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px; margin-bottom:16px; }
+  label { display:block; margin:12px 0 4px; font-weight:600; }
+  .hint { color:var(--muted); font-size:.875rem; font-weight:400; }
+  select, input[type=number] { width:100%; padding:8px; font:inherit; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); }
+  .check { display:flex; gap:8px; align-items:flex-start; font-weight:400; }
+  .check input { margin-top:5px; }
+  button { margin-top:16px; padding:12px 20px; font:inherit; font-weight:600; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  #status { margin-top:12px; color:var(--muted); }
+  #links a { display:inline-block; margin:8px 12px 0 0; color:var(--accent); font-weight:600; }
+  table { border-collapse:collapse; width:100%; font-size:.9rem; }
+  td, th { border-bottom:1px solid var(--line); padding:4px 6px; text-align:center; }
+  ol li { margin-bottom:6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>PDF Booklet Maker</h1>
+  <p class="sub">Reorders your PDF so it prints as a folded book: 2 pages per side of an A4 sheet, 4 pages per sheet. Your file never leaves your computer.</p>
+
+  <div class="card">
+    <label for="file">1. Choose PDF</label>
+    <input type="file" id="file" accept="application/pdf">
+
+    <label for="mode">2. How does your printer print both sides?</label>
+    <select id="mode">
+      <option value="duplex">Automatically (duplex printer) — one PDF</option>
+      <option value="split">Manually (I flip the paper) — two PDFs: fronts, then backs</option>
+    </select>
+
+    <label class="check"><input type="checkbox" id="rotateBack">
+      <span>Rotate back sides 180° <span class="hint">— tick this only if your printer can only "flip on long edge" and the back pages came out upside down.</span></span></label>
+
+    <label class="check" id="reverseWrap" hidden><input type="checkbox" id="reverseBacks">
+      <span>Print backs in reverse order <span class="hint">— tick if your printer stacks output face-up (last page on top).</span></span></label>
+
+    <label for="sig">Sheets per signature <span class="hint">(0 = one booklet; use 4–5 for thick books, then stack the folded bundles)</span></label>
+    <input type="number" id="sig" value="0" min="0" step="1">
+
+    <label for="margin">Margin around each page (mm)</label>
+    <input type="number" id="margin" value="0" min="0" max="30" step="1">
+
+    <button id="go" disabled>Make booklet</button>
+    <div id="status"></div>
+    <div id="links"></div>
+  </div>
+
+  <div class="card" id="previewCard" hidden>
+    <strong>Page layout</strong>
+    <table id="preview"></table>
+  </div>
+
+  <div class="card">
+    <strong>Printer settings (important)</strong>
+    <ol>
+      <li>Paper: <b>A4</b>, orientation: <b>Landscape</b>.</li>
+      <li>Scale: <b>Actual size / 100%</b> — not "Fit". Turn <b>off</b> the printer's own "Booklet" option (this app already did the booklet work; using both scrambles the pages).</li>
+      <li>Duplex: <b>Flip on short edge</b>. (If only long edge is available, tick "Rotate back sides" above.)</li>
+      <li>Manual duplex: print the fronts file, put the stack back in the tray, print the backs file. Do a 1-sheet test first to learn which way your printer wants the paper.</li>
+      <li>Fold the stack in half — page 1 is on the outside, the middle pages are in the centre. Staple on the fold.</li>
+    </ol>
+  </div>
+</main>
+
+<script type="module">
+  import * as PDFLib from "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm";
+  import { makeBooklet } from "./booklet.js";
+  import { impose } from "./imposition.js";
+
+  const $ = (id) => document.getElementById(id);
+  let bytes = null, pageCount = 0, urls = [];
+
+  $("mode").onchange = () => { $("reverseWrap").hidden = $("mode").value !== "split"; };
+
+  $("file").onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    bytes = new Uint8Array(await f.arrayBuffer());
+    try {
+      const doc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
+      pageCount = doc.getPageCount();
+      $("status").textContent = `${pageCount} pages → ${Math.ceil(pageCount / 4)} A4 sheets` +
+        (pageCount % 4 ? ` (${4 - pageCount % 4} blank page(s) added at the end)` : "");
+      $("go").disabled = false;
+      renderPreview();
+    } catch (err) {
+      $("status").textContent = "Could not read this PDF: " + err.message;
+    }
+  };
+  $("sig").oninput = renderPreview;
+
+  function renderPreview() {
+    if (!pageCount) return;
+    const sides = impose(pageCount, +$("sig").value || 0);
+    let html = "<tr><th>Sheet</th><th>Front (left | right)</th><th>Back (left | right)</th></tr>";
+    const b = (p) => p ?? "blank";
+    for (let i = 0; i < sides.length; i += 2) {
+      html += `<tr><td>${i / 2 + 1}</td><td>${b(sides[i][0])} | ${b(sides[i][1])}</td><td>${b(sides[i + 1][0])} | ${b(sides[i + 1][1])}</td></tr>`;
+    }
+    $("preview").innerHTML = html;
+    $("previewCard").hidden = false;
+  }
+
+  $("go").onclick = async () => {
+    $("go").disabled = true;
+    $("status").textContent = "Working…";
+    urls.forEach(URL.revokeObjectURL); urls = [];
+    $("links").innerHTML = "";
+    try {
+      const files = await makeBooklet(PDFLib, bytes, {
+        mode: $("mode").value,
+        rotateBack: $("rotateBack").checked,
+        reverseBacks: $("reverseBacks").checked,
+        signatureSheets: Math.max(0, Math.floor(+$("sig").value || 0)),
+        margin: (+$("margin").value || 0) * 2.83465,
+      });
+      for (const f of files) {
+        const url = URL.createObjectURL(new Blob([f.bytes], { type: "application/pdf" }));
+        urls.push(url);
+        const a = Object.assign(document.createElement("a"), { href: url, download: f.name, textContent: "Download " + f.name });
+        $("links").appendChild(a);
+      }
+      $("status").textContent = "Done.";
+    } catch (err) {
+      $("status").textContent = "Error: " + err.message;
+    }
+    $("go").disabled = false;
+  };
+</script>
+</body>
+</html>

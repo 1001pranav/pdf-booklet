@@ -1,0 +1,72 @@
+// Builds the booklet PDF. Works in the browser (pdf-lib from CDN) and in Node.
+import { impose } from "./imposition.js";
+
+const A4_W = 841.89; // landscape A4, points
+const A4_H = 595.28;
+
+/**
+ * @param PDFLib     the pdf-lib module ({ PDFDocument, degrees })
+ * @param srcBytes   input PDF bytes
+ * @param opts.signatureSheets  sheets per signature (0 = single signature)
+ * @param opts.rotateBack       rotate back sides 180° (printer flips on long edge)
+ * @param opts.mode             "duplex" | "split" (split = fronts PDF + backs PDF for manual duplex)
+ * @param opts.reverseBacks     in split mode, output backs in reverse order
+ * @param opts.margin           inner margin per half-page, points
+ * @returns {Promise<{name:string, bytes:Uint8Array}[]>}
+ */
+export async function makeBooklet(PDFLib, srcBytes, opts = {}) {
+  const { PDFDocument, degrees } = PDFLib;
+  const { signatureSheets = 0, rotateBack = false, mode = "duplex", reverseBacks = false, margin = 0 } = opts;
+
+  const src = await PDFDocument.load(srcBytes, { ignoreEncryption: true });
+  const pageCount = src.getPageCount();
+  const sides = impose(pageCount, signatureSheets);
+
+  const out = await PDFDocument.create();
+  const embedded = await out.embedPages(src.getPages());
+
+  const halfW = A4_W / 2;
+  const drawSide = (page, [left, right], rotated) => {
+    [left, right].forEach((num, slot) => {
+      if (num == null) return;
+      const ep = embedded[num - 1];
+      const boxW = halfW - 2 * margin;
+      const boxH = A4_H - 2 * margin;
+      const s = Math.min(boxW / ep.width, boxH / ep.height);
+      const w = ep.width * s, h = ep.height * s;
+      let x = slot * halfW + (halfW - w) / 2;
+      let y = (A4_H - h) / 2;
+      if (rotated) {
+        // rotate 180° around the sheet centre
+        page.drawPage(ep, { x: A4_W - x, y: A4_H - y, width: w, height: h, rotate: degrees(180) });
+      } else {
+        page.drawPage(ep, { x, y, width: w, height: h });
+      }
+    });
+  };
+
+  sides.forEach((side, i) => {
+    const isBack = i % 2 === 1;
+    const page = out.addPage([A4_W, A4_H]);
+    drawSide(page, side, isBack && rotateBack);
+  });
+
+  if (mode === "duplex") {
+    return [{ name: "booklet.pdf", bytes: await out.save() }];
+  }
+
+  // split: copy fronts and backs into two documents
+  const make = async (indices) => {
+    const d = await PDFDocument.create();
+    const pages = await d.copyPages(out, indices);
+    pages.forEach((p) => d.addPage(p));
+    return d.save();
+  };
+  const fronts = sides.map((_, i) => i).filter((i) => i % 2 === 0);
+  let backs = sides.map((_, i) => i).filter((i) => i % 2 === 1);
+  if (reverseBacks) backs = backs.reverse();
+  return [
+    { name: "booklet-1-fronts.pdf", bytes: await make(fronts) },
+    { name: "booklet-2-backs.pdf", bytes: await make(backs) },
+  ];
+}
