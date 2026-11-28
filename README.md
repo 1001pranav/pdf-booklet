@@ -34,6 +34,10 @@ Choose **Layout → Reading spreads** to get the pages the way an open book read
 
 It does **not** fold into a book. If you print it double-sided and fold, the pages are out of order. Use the Booklet layout for that.
 
+## Coptic-stitch template (Python)
+
+[`coptic/`](coptic/) has a ReportLab script that makes a template for a Coptic-stitched book. Each signature is imposed separately, and each side has fold marks and signature, sheet and front/back labels. See [coptic/README.md](coptic/README.md).
+
 ## Test
 
 ```bash
