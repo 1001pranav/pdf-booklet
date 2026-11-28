@@ -52,7 +52,7 @@ Options:
 - **Sheets per signature**: at least 1, default 2.
 - **Centre-fold guides**: short ticks at the top and bottom of the fold, with a faint dotted line between them.
 - **Signature / sheet / front-back labels**: printed in a strip at the top of each side. This makes your pages about 6 mm shorter. Tick it for a trial copy and untick it for the final print.
-- **Test print only** makes one signature's worth of numbered pages, using the same settings.
+- **Test print only** makes numbered test pages using the same settings. A **Pages in the test print** field appears: leave it empty for one signature (8 pages), or type any count, such as 24 for the whole Coptic sequence. The page-layout table shows the expected order.
 
 Print A4 landscape, 100%, double-sided, **flip on short edge**, with the printer's own booklet layout off. Fold each sheet, nest the sheets of each signature, stack the signatures in order, then sew.
 

@@ -73,7 +73,12 @@
     <input type="number" id="margin" value="5" min="0" max="30" step="1">
 
     <label class="check"><input type="checkbox" id="testPrint">
-      <span>Test print only <span class="hint">— ignores your PDF and makes 2 sheets with big numbered pages (1–8), using the settings above. Print it first to check your printer settings. See "How to check the test print" below.</span></span></label>
+      <span>Test print only <span class="hint">— ignores your PDF and makes numbered test pages (big page numbers plus a TOP marker), using the settings above. Print it first to check your printer settings. See "How to check the test print" below.</span></span></label>
+
+    <div id="testOpts" hidden>
+      <label for="testPages">Pages in the test print <span class="hint" id="testHint"></span></label>
+      <input type="number" id="testPages" min="1" max="200" step="1" placeholder="auto">
+    </div>
 
     <button id="go" disabled>Make booklet</button>
     <div id="status"></div>
@@ -87,6 +92,7 @@
 
   <div class="card">
     <strong>How to check the test print</strong>
+    <p class="hint">This is for the default 8 test pages. For another page count, compare with the "Page layout" table above, which follows the test page count while "Test print only" is ticked.</p>
     <ol>
       <li><b>Sheet 1, front:</b> 8 on the left, 1 on the right. <b>Back:</b> 2 on the left, 7 on the right.</li>
       <li><b>Sheet 2, front:</b> 6 | 3. <b>Back:</b> 4 | 5.</li>
@@ -133,6 +139,17 @@
     }
   };
   $("sig").oninput = renderPreview;
+  // pages in the test print: what the user typed, else one signature's worth (Coptic) or 8
+  const defaultTestPages = () => (isCoptic() ? sigSheets() * 4 : 8);
+  const testCount = () => {
+    const n = Math.floor(+$("testPages").value);
+    return n >= 1 ? Math.min(n, 200) : defaultTestPages();
+  };
+  const currentPages = () => ($("testPrint").checked ? testCount() : pageCount);
+  const updateTestHint = () => {
+    $("testHint").textContent = `(leave empty for ${defaultTestPages()}; use a multiple of 4 — otherwise blank pages are added at the end)`;
+  };
+  $("testPages").oninput = renderPreview;
   const isSpreads = () => $("layout").value === "spreads";
   const isCoptic = () => $("layout").value === "coptic";
   // sheets per signature actually used: Coptic needs at least 1 (default 2 = 8 pages)
@@ -145,7 +162,12 @@
     $("go").textContent = $("testPrint").checked ? "Make test print"
       : isSpreads() ? "Make spreads" : isCoptic() ? "Make Coptic signatures" : "Make booklet";
   };
-  $("testPrint").onchange = updateButton;
+  $("testPrint").onchange = () => {
+    $("testOpts").hidden = !$("testPrint").checked;
+    updateTestHint();
+    updateButton();
+    renderPreview();
+  };
   $("layout").onchange = () => {
     $("bookletOpts").hidden = isSpreads();
     $("copticOpts").hidden = !isCoptic();
@@ -158,24 +180,26 @@
       $("sig").min = 0;
       $("sigHint").textContent = "(0 = one booklet; use 4–5 for thick books, then stack the folded bundles)";
     }
+    updateTestHint();
     updateButton();
     renderPreview();
   };
 
   function renderPreview() {
-    if (!pageCount) return;
+    const pageCount = currentPages();
+    if (!pageCount) { $("previewCard").hidden = true; return; }
     const b = (p) => p ?? "blank";
     let html;
     if (isSpreads()) {
       const s = spreads(pageCount);
-      $("status").textContent = `${pageCount} pages → ${s.length} A4 sheets, one-sided`;
+      $("status").textContent = `${$("testPrint").checked ? "Test print: " : ""}${pageCount} pages → ${s.length} A4 sheets, one-sided`;
       html = "<tr><th>Sheet</th><th>Left | Right</th></tr>" +
         s.map((x, i) => `<tr><td>${i + 1}</td><td>${b(x[0])} | ${b(x[1])}</td></tr>`).join("");
     } else {
       const sides = impose(pageCount, sigSheets());
       const info = sideInfo(pageCount, sigSheets());
       const sigs = info.length ? info[0].sigTotal : 0;
-      $("status").textContent = `${pageCount} pages → ${sides.length / 2} A4 sheets, double-sided` +
+      $("status").textContent = `${$("testPrint").checked ? "Test print: " : ""}${pageCount} pages → ${sides.length / 2} A4 sheets, double-sided` +
         (isCoptic() ? `, ${sigs} signature${sigs === 1 ? "" : "s"}` : "") +
         (pageCount % 4 ? ` (${4 - pageCount % 4} blank page(s) added at the end)` : "");
       const sigCol = isCoptic();
@@ -197,14 +221,13 @@
     $("links").innerHTML = "";
     try {
       const test = $("testPrint").checked;
-      // test print: one signature's worth of pages (8 for booklet / 2-sheet Coptic), so it follows the settings
-      const testPages = isCoptic() ? sigSheets() * 4 : 8;
-      const input = test ? await makeTestPdf(PDFLib, testPages) : bytes;
+      // test print: the page count typed in the field (default: one signature's worth, or 8), all other settings as set
+      const input = test ? await makeTestPdf(PDFLib, testCount()) : bytes;
       const files = await makeBooklet(PDFLib, input, {
         mode: $("mode").value,
         rotateBack: $("rotateBack").checked,
         reverseBacks: $("reverseBacks").checked,
-        signatureSheets: isCoptic() ? sigSheets() : test ? 0 : sigSheets(),
+        signatureSheets: sigSheets(),
         margin: (+$("margin").value || 0) * 2.83465,
         layout: $("layout").value,
         guides: isCoptic() && $("guides").checked,
